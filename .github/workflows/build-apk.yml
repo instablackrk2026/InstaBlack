@@ -42,3 +42,5 @@ jobs:
           name: InstaBlack-debug-apk
           path: .build-src/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Updated to start the first Android build run.
