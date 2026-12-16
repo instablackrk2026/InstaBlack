@@ -22,6 +22,73 @@ jobs:
           unzip -o InstaBlack_Day3_CloudBuild.zip -d .build-src
           test -f .build-src/android/app/build.gradle.kts
 
+      - name: Patch Kotlin build errors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path(".build-src/android/app/src/main/java/com/instablack/app/MainActivity.kt")
+          s = p.read_text()
+          s = s.replace("import androidx.compose.foundation.background\n", "import androidx.compose.foundation.background\nimport androidx.compose.foundation.clickable\nimport androidx.compose.foundation.layout.*\n")
+          pattern = r"    @Composable\n    fun Item\(dest: String, selected: Boolean, icon: ImageVector, label: String\) \{.*?\n    \}\n\n    Scaffold\("
+          replacement = """    @Composable
+              fun Item(dest: String, selected: Boolean, icon: ImageVector, label: String) {
+                  Column(
+                      modifier = Modifier.fillMaxWidth(0.25f).clickable { go(dest) }.padding(vertical = 8.dp),
+                      horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                  ) {
+                      Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF38D6FF) else Color(0xFF8A90A8))
+                      Text(label, color = if (selected) Color(0xFF38D6FF) else Color(0xFF8A90A8), style = MaterialTheme.typography.labelSmall)
+                  }
+              }
+
+              Scaffold("""
+          s, n = re.subn(pattern, replacement, s, count=1, flags=re.S)
+          if n != 1:
+              raise SystemExit("Could not patch MainActivity navigation item")
+          s = s.replace(
+              "NavigationBar(containerColor = Color(0xFF07080D)) {",
+              "Row(Modifier.fillMaxWidth().background(Color(0xFF07080D)).padding(horizontal = 8.dp)) {"
+          )
+          p.write_text(s)
+          PY
+          cat > .build-src/android/app/src/main/java/com/instablack/app/data/UriRequestBody.kt <<'EOF'
+          package com.instablack.app.data
+
+          import android.content.Context
+          import android.net.Uri
+          import okhttp3.MediaType
+          import okhttp3.RequestBody
+          import okio.BufferedSink
+          import java.io.IOException
+
+          /** Streams a selected Android content URI to OkHttp without buffering the full media file. */
+          class UriRequestBody(
+              private val context: Context,
+              private val uri: Uri,
+              private val mimeType: String
+          ) : RequestBody() {
+              override fun contentType(): MediaType? =
+                  try { MediaType.parse(mimeType) } catch (_: Exception) { null }
+
+              override fun contentLength(): Long = try {
+                  context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+              } catch (_: Exception) { -1L }
+
+              override fun writeTo(sink: BufferedSink) {
+                  context.contentResolver.openInputStream(uri)?.use { input ->
+                      val buffer = ByteArray(8192)
+                      while (true) {
+                          val count = input.read(buffer)
+                          if (count == -1) break
+                          sink.write(buffer, 0, count)
+                      }
+                  } ?: throw IOException("Selected media file could not be opened")
+              }
+          }
+          EOF
+          test -f .build-src/android/app/src/main/java/com/instablack/app/data/UriRequestBody.kt
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -42,5 +109,3 @@ jobs:
           name: InstaBlack-debug-apk
           path: .build-src/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-# Updated to start the first Android build run.
