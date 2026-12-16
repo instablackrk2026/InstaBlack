@@ -29,7 +29,7 @@ jobs:
           import re
           p = Path(".build-src/android/app/src/main/java/com/instablack/app/MainActivity.kt")
           s = p.read_text()
-          s = s.replace("import androidx.compose.foundation.background\n", "import androidx.compose.foundation.background\nimport androidx.compose.foundation.clickable\nimport androidx.compose.foundation.layout.*\n")
+          s = s.replace("import androidx.compose.foundation.background\n", "import androidx.compose.foundation.background\nimport androidx.compose.foundation.clickable\nimport androidx.compose.foundation.layout.*\nimport androidx.compose.ui.unit.dp\n")
           pattern = r"    @Composable\n    fun Item\(dest: String, selected: Boolean, icon: ImageVector, label: String\) \{.*?\n    \}\n\n    Scaffold\("
           replacement = """    @Composable
               fun Item(dest: String, selected: Boolean, icon: ImageVector, label: String) {
@@ -58,6 +58,7 @@ jobs:
           import android.content.Context
           import android.net.Uri
           import okhttp3.MediaType
+          import okhttp3.MediaType.Companion.toMediaTypeOrNull
           import okhttp3.RequestBody
           import okio.BufferedSink
           import java.io.IOException
@@ -69,7 +70,7 @@ jobs:
               private val mimeType: String
           ) : RequestBody() {
               override fun contentType(): MediaType? =
-                  try { MediaType.parse(mimeType) } catch (_: Exception) { null }
+                  mimeType.toMediaTypeOrNull()
 
               override fun contentLength(): Long = try {
                   context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
